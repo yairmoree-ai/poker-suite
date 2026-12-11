@@ -192,6 +192,8 @@
          כפילות של "💾 שמור" / "אפס" בכרטיס "טורניר נוכחי" (openSaveTournBox / resetTournament). -->
     <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 12px;margin-bottom:6px;background:#0f0e0c;border-bottom:1px solid rgba(255,255,255,0.05)">
       <div style="font-size:14px;font-weight:800;color:var(--gold)">🏆 טורנירים</div>
+      <input type="file" id="td-import-file" accept=".json,application/json" style="display:none" onchange="importFromTD(this)">
+      <button id="btn-import-td" onclick="document.getElementById('td-import-file').click()" style="padding:6px 12px;margin-inline-start:auto;margin-inline-end:6px;border-radius:8px;border:1px solid rgba(201,164,92,0.4);background:rgba(201,164,92,0.1);color:#c9a45c;font-size:12px;font-weight:700;cursor:pointer">📥 ייבוא מ-TD</button>
       <button id="btn-export-tourns" onclick="exportTournsToCSV()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(91,155,213,0.4);background:rgba(91,155,213,0.1);color:#5b9bd5;font-size:12px;font-weight:700;cursor:pointer">📥 ייצוא לExcel</button>
     </div>
   <div id="tourn-list"></div>
