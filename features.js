@@ -898,11 +898,69 @@ function _parseHeDate(str){
   return new Date(y, m-1, d).getTime();
 }
 
+// ייבוא טורנירים מאפליקציית Tournament Director (TD): קובץ JSON שנוצר ב-TD
+// בכפתור "Poker-Suite". המבנה זהה ל-tournLog; מה שנשאר הוא התאמת שחקנים לפי שם
+// (שם מדויק, בלי רווחים כפולים ובלי הבדל אותיות) ואז מעבר דרך אותו מסך מיזוג
+// של שחזור מגיבוי (תצוגה מקדימה, בחירה, דילוג על טורנירים שכבר קיימים לפי id).
+// שחקן שלא נמצא נוצר בספרייה רק באישור הייבוא (id יציב 'td-<שם>', כך שייבוא
+// חוזר לא יוצר כפילות).
+function _tdNormName(n){ return String(n||'').replace(/\s+/g,' ').trim().toLowerCase(); }
+function _tdEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function importFromTD(inp){
+  const file = inp.files && inp.files[0];
+  inp.value = '';
+  if(!file) return;
+  if(isViewer()){ notify('צופה בלבד'); return; }
+  const rd = new FileReader();
+  rd.onerror = ()=>notify('לא ניתן לקרוא את הקובץ');
+  rd.onload = ()=>{
+    let data;
+    try{ data = JSON.parse(rd.result); }catch(e){ notify('הקובץ לא תקין'); return; }
+    if(!data || data.app!=='td-poker-suite-export' || !Array.isArray(data.tournaments)){ notify('זה לא קובץ ייצוא של TD'); return; }
+    const byName = {};
+    (S.playerLib||[]).forEach(p=>{ const k=_tdNormName(p.name); if(k && !byName[k]) byName[k]=p.id; });
+    const fresh = {};      // שם -> true, שחקנים שייווצרו באישור
+    const map = (name, pid)=>{
+      const k=_tdNormName(name);
+      if(byName[k]) return byName[k];
+      if(k) fresh[String(name).trim()] = true;
+      return pid;
+    };
+    const tournLog = data.tournaments.map(t=>{
+      const c = JSON.parse(JSON.stringify(t));
+      const names = {};
+      c.finishOrder = (c.finishOrder||[]).map(f=>{ const pid=map(f.name, f.pid); names[pid]=f.name; return Object.assign({}, f, {pid}); });
+      c.activePlayers = (c.activePlayers||[]).map(a=>({pid:map(a.name,a.pid), name:a.name}));
+      c.playerNames = names;
+      c._fromTD = true;
+      return c;
+    });
+    _driveSnap = {tournLog};
+    const nf = Object.keys(fresh).length;
+    const label = 'Tournament Director'+(nf?` • ${nf} שחקנים חדשים ייווצרו: ${Object.keys(fresh).map(_tdEsc).join(', ')}`:' • כל השחקנים הותאמו לפי שם');
+    previewMergeFromSnap(_driveSnap, label);
+  };
+  rd.readAsText(file);
+}
+// בעת אישור ייבוא מ-TD: יוצר בספרייה שחקנים שעדיין לא קיימים
+function _tdEnsurePlayers(list){
+  let n=0;
+  list.filter(t=>t._fromTD).forEach(t=>{
+    (t.finishOrder||[]).forEach(f=>{
+      if(!f.pid || !f.name || S.playerLib.some(p=>p.id===f.pid)) return;
+      S.playerLib.push({id:f.pid, name:String(f.name).trim()}); n++;
+    });
+    delete t._fromTD;
+  });
+  return n;
+}
+
 function confirmMergeTournaments(){
   if(!_driveSnap) return;
   const selected = new Set([...document.querySelectorAll('.merge-cb:checked')].map(c=>c.dataset.id));
   if(!selected.size){ notify('לא נבחרו טורנירים'); return; }
   const toAdd = (_driveSnap.tournLog||[]).filter(t=>selected.has(t.id));
+  const newPlayers = _tdEnsurePlayers(toAdd);
   // בחירה מפורשת ואישור-בפועל של המשתמש מתוך מסך-השחזור היא כוונה ברורה
   // וחד-משמעית "אני רוצה את זה בחזרה" — שונה לגמרי מסנכרון-רקע פסיבי
   // (syncFromSheets, כל 10 שניות) שלא אמור "להחיות" דבר בלי שהמשתמש ביקש.
@@ -915,9 +973,10 @@ function confirmMergeTournaments(){
   S.tournLog = [...(S.tournLog||[]), ...toAdd].sort((a,b)=>_parseHeDate(b.date)-_parseHeDate(a.date));
   persist();
   renderTournList();
+  if(newPlayers && typeof renderPlayerList==='function') renderPlayerList();
   document.getElementById('merge-box').style.display='none';
   _driveSnap = null;
-  notify(`${toAdd.length} טורנירים יובאו ✓`);
+  notify(`${toAdd.length} טורנירים יובאו ✓`+(newPlayers?` • ${newPlayers} שחקנים חדשים`:''));
 }
 
 // מקור אמת יחיד לרשימת השחקנים+נטו מצטבר, ממוין מהטוב לגרוע — משמש גם את
